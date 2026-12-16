@@ -120,7 +120,7 @@ Rooms expire after 24 hours without an accepted game/lobby action. This is short
 - `App.tsx`: selects practice or multiplayer. Local practice saving and bots remain separate.
 - `TableIdentity`: supplies real player names and connection states instead of the practice bot names.
 
-All four players must be connected and ready. Teams can change only by selecting an empty seat between deals, and changing teams or mode clears readiness. The host starts the deal. After the result, everyone returns to the room and readies again for a rematch; the dealer rotates.
+All four seats must be filled. Each human must be connected and each guest must be ready. The host starts the deal. Between deals a player can take an empty seat or swap with a bot. Changing teams or mode resets guest readiness. For a rematch guests ready up again and the dealer rotates.
 
 ## Verify
 
@@ -137,21 +137,25 @@ The online browser suite uses four isolated cookie jars against the real local W
 
 ## Deploy to your Cloudflare account
 
-The game is live at [Mendikot multiplayer](https://mendikot-multiplayer.prithvirajgokule0607.workers.dev). It was last deployed on 4 November 2026 from commit `5bf9b26` (Cloudflare version `329a574e-7443-4779-8156-ff9582c03582`); later commits reach the live site only after someone runs `npm run deploy` again. The Worker, static website and `GameRoom` Durable Object class deploy together, and redeploying keeps room storage.
+[Mendikot on Cloudflare](https://mendikot-multiplayer.prithvirajgokule0607.workers.dev) serves the frontend and the room API on one origin. The initial November 4 deployment used commit `5bf9b26`. Four isolated browser sessions completed both modes with private hands, refresh recovery and rematches. A four-device playtest remains open.
 
-That deployment was verified with four isolated browser sessions against the public HTTPS service: complete cut and choose deals, private-hand checks, refresh recovery and rematches. Live latency exposed readiness and leave-request races, which are now covered by unit tests. A playtest with four real devices and people is still to do.
+### Automatic releases
 
-The first deployment needs the account owner's browser authorization:
+Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in [GitHub Actions secrets](https://github.com/itsmePrithviraj/mendikot/settings/secrets/actions). Use a [Cloudflare deployment token](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) scoped to the account that owns `mendikot-multiplayer`. Keep the token out of the repository.
+
+After checks pass, a push to `main` publishes the Worker, built site and room class together. Pull requests only run checks. The release job skips superseded commits and warns if credentials are missing. After adding credentials, run [Check game](https://github.com/itsmePrithviraj/mendikot/actions/workflows/ci.yml) manually on `main` to trigger a release without another commit. A manual run fails if secrets are missing.
+
+The job compares the [live health response](https://mendikot-multiplayer.prithvirajgokule0607.workers.dev/api/health) with the Git commit and checks that the homepage references the expected JavaScript file. Check the **Verify the live Worker and website** step to confirm publication. Vercel builds the interface separately and does not run the Durable Objects backend.
+
+### Manual fallback
+
+From a clean checkout of the tested `main` commit, select the account that owns the Worker.
 
 ```sh
 npx wrangler login
 npx wrangler whoami
 npm run deploy
 ```
-
-Wrangler prints the deployed HTTPS URL. If your login has access to multiple accounts, choose the intended account or set its `account_id` in the Wrangler configuration before deploying. No domain purchase is required to start with a `workers.dev` address.
-
-This creates/updates the `mendikot-multiplayer` Worker and its resources. The GitHub branch alone does not deploy the game. This repository's GitHub Actions workflow runs checks; it does not contain a Cloudflare deployment token or automatic deployment job.
 
 Before public promotion, review the account's usage and budget settings and run a real four-device playtest. Rate limiting is deliberately modest: guest creation is limited per IP to approximately 12/minute and join/socket attempts to 120/minute per Cloudflare location; users behind the same network share those counters. Each socket also permits at most 40 messages per 10 seconds (valid or not; then it closes with `4008`), with a 2 KB message cap. A rejected command resyncs only its sender. These are basic abuse controls, not matchmaking, a global billing cap, or a solution to players sharing cards outside the application.
 

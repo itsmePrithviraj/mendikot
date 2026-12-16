@@ -1,5 +1,8 @@
 name: Check game
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -19,3 +22,72 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm run test:online
+
+  deploy:
+    name: Deploy Cloudflare
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'itsmePrithviraj/mendikot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: mendikot-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Publish the latest tested main commit
+        id: publish
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [[ -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+              echo "::warning::Cloudflare release skipped. Configure Actions secrets and run Check game on main."
+              echo "Cloudflare was **not deployed**. Set the Cloudflare secrets and run this workflow on main." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::error::Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in Actions secrets, then rerun this job."
+            exit 1
+          fi
+          latest=$(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "${latest%%[[:space:]]*}" != "$GITHUB_SHA" ]]; then
+            echo "Skipping an older commit because main has moved on."
+            exit 0
+          fi
+          npx --no-install wrangler deploy --var "RELEASE_SHA:$GITHUB_SHA"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+      - name: Verify the live Worker and website
+        if: steps.publish.outputs.published == 'true'
+        run: |
+          node --input-type=module <<'JS'
+          import { readFile } from 'node:fs/promises';
+          import { setTimeout as wait } from 'node:timers/promises';
+          const url = 'https://mendikot-multiplayer.prithvirajgokule0607.workers.dev';
+          const html = await readFile('dist/index.html', 'utf8');
+          const script = html.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1];
+          if (!script) throw new Error('Missing entry script in build');
+          for (let attempt = 1; attempt <= 12; attempt++) {
+            try {
+              const get = path => fetch(url + path, { signal: AbortSignal.timeout(8000) });
+              const [health, home] = await Promise.all([get('/api/health'), get('/')]);
+              const status = await health.json();
+              if (health.ok && status.ok && status.commit === process.env.GITHUB_SHA &&
+                  home.ok && (await home.text()).includes(script)) {
+                console.log('Verified', url, status.commit, script);
+                break;
+              }
+              throw new Error('Live release does not match this build yet');
+            } catch (error) {
+              if (attempt === 12) throw error;
+              await wait(5000);
+            }
+          }
+          JS

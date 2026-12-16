@@ -3,6 +3,7 @@
   "name": "mendikot-multiplayer",
   "main": "server/index.ts",
   "compatibility_date": "2026-10-21",
+  "vars": { "RELEASE_SHA": "local" },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

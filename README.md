@@ -31,7 +31,7 @@ npm run dev:online   # practice + multiplayer at http://localhost:8787 (Wrangler
 | `npm run deploy`                  | Build, check and deploy to your Cloudflare account                       |
 | `npm run icons`                   | Rasterise `public/*.svg` icons with Playwright                           |
 
-Run `npx playwright install chromium` once before the browser suites. GitHub Actions runs everything except `deploy` and `icons` on every push and pull request.
+Run `npx playwright install chromium` once before the browser suites. GitHub Actions checks formatting, types, the production build and all three test suites. After checks pass on `main`, the [release job](docs/MULTIPLAYER.md#deploy-to-your-cloudflare-account) publishes the game when the Cloudflare secrets are configured.
 
 ## The game
 
@@ -44,7 +44,7 @@ Run `npx playwright install chromium` once before the browser suites. GitHub Act
 - Sound and haptics are on by default; a refused card shakes and buzzes on every tap.
 - Installable PWA with an offline cache and user-controlled updates.
 
-**Online tables** are private rooms for exactly four people. A Cloudflare Durable Object holds the deck and validates every move; each browser receives only its own hand. Players join with a room code or link, pick seats (and so teams), ready up, and the host deals. A dropped player has two minutes to return before their seat is released. See [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) for how it works.
+**Online tables** have four seats for one to four people and optional bots. A Cloudflare Durable Object holds the deck and validates every move; each browser receives only its own hand. Players join with a room code or link and pick seats to choose teams. Guests ready up and the host starts the deal. A dropped player has two minutes to return before their seat is released. See [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) for how it works.
 
 ## Limits
 

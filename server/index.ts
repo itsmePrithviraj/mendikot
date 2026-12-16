@@ -54,7 +54,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
   if (url.pathname === "/api/health" && request.method === "GET")
-    return json({ ok: true });
+    return json({ ok: true, commit: env.RELEASE_SHA });
 
   // Session cookies authenticate both HTTP and WebSockets, so mutations and
   // socket upgrades must come from the game's own origin.
